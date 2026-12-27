@@ -109,6 +109,11 @@ layout, the bootloader, the filesystem and the target disk, and then drives
 `archinstall` and `cachyos-calamares` are both in the image, so the system can
 also be installed with the graphical installer.
 
+## Source
+
+The profile, the build script and the packaging live in this repository:
+<https://github.com/algochad/pyrite>.
+
 ## Building the image
 
 The build is a shell script. It prepares everything the image needs and then
