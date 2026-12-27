@@ -665,11 +665,23 @@ build_iso() {
 	# implemented by 128 of them). --noconfirm does not answer that
 	# menu, so the default is fed in on stdin: an endless stream of
 	# empty lines, each of which selects the first entry.
+	# The provider prompt is answered with an endless stream of empty
+	# lines. The pipefail setting is turned off for the pipeline:
+	# "yes" is killed with SIGPIPE as soon as mkarchiso is done, and
+	# that must not be taken for a failed build. The status of
+	# mkarchiso itself is the one that counts.
+	set +o pipefail
 	yes '' | NOCONFIRM=1 mkarchiso \
 		-v \
 		-C "${PROFILE_DIR}/pacman.conf" \
 		-o "${SCRIPT_DIR}/out" \
 		"${PROFILE_DIR}"
+	local build_status="${PIPESTATUS[1]}"
+	set -o pipefail
+
+	if (( build_status != 0 )); then
+		die "mkarchiso failed with ${build_status}."
+	fi
 
 	log "ISO built."
 }
