@@ -101,4 +101,5 @@ file_permissions=(
   ["/etc/udev/rules.d/99-gaming-controllers.rules"]="0:0:644"
   ["/etc/udev/rules.d/98-gamemode.rules"]="0:0:644"
   ["/etc/gamemode.ini"]="0:0:644"
+  ["/etc/systemd/system/auto-epp.service.d/pyrite.conf"]="0:0:644"
 )
