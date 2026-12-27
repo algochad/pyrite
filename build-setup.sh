@@ -665,6 +665,20 @@ build_iso() {
 	# implemented by 128 of them). --noconfirm does not answer that
 	# menu, so the default is fed in on stdin: an endless stream of
 	# empty lines, each of which selects the first entry.
+	# The customize step runs a chroot, which mounts /proc, /sys and
+	# /dev in the root file system. A mount that is left over is read
+	# by mksquashfs while it builds the image - and /proc never ends,
+	# so the compression would run forever. Everything under the work
+	# directory is unmounted here.
+	local work_dir
+	work_dir="$(cd -- "${SCRIPT_DIR}" && pwd)/work"
+	if command -v findmnt >/dev/null 2>&1; then
+		while read -r mountpoint; do
+			[[ -n "${mountpoint}" ]] || continue
+			umount -R "${mountpoint}" 2>/dev/null || true
+		done < <(findmnt -rn -o TARGET 2>/dev/null | grep -F "${work_dir}" || true)
+	fi
+
 	# The provider prompt is answered with an endless stream of empty
 	# lines. The pipefail setting is turned off for the pipeline:
 	# "yes" is killed with SIGPIPE as soon as mkarchiso is done, and
