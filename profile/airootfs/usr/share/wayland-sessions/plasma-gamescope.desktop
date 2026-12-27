@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Plasma (Gamescope)
+Comment=KDE Plasma desktop running inside Gamescope, SteamOS-style
+Keywords=games;gaming;desktop;plasma;gamescope;
+Exec=/usr/local/bin/plasma-gamescope-session
+Type=Application
+DesktopNames=Pyrite Desktop

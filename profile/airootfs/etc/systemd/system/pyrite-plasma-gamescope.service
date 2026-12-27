@@ -1,0 +1,13 @@
+[Unit]
+Description=KDE Plasma inside Gamescope (SteamOS-style desktop)
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+ConditionPathExists=/usr/share/wayland-sessions/plasma-gamescope.desktop
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/plasma-gamescope-session
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical-session.target

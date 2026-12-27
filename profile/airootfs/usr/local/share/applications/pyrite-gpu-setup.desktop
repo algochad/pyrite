@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Graphics Setup
+GenericName=GPU Diagnostics
+Comment=Check the graphics adapters and enable the discrete GPU
+Icon=video-display
+Exec=/usr/local/bin/pyrite-gpu-setup
+Terminal=true
+Categories=Settings;HardwareSettings;
+Keywords=gpu;graphics;nvidia;amd;intel;

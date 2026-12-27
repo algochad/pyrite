@@ -1,0 +1,32 @@
+# Maintainer: Pyrite Project
+#
+# The OpenGamepadUI native extensions are published as prebuilt plugin
+# archives by the official plugin registry
+# (https://github.com/ShadowBlip/OpenGamepadUI-plugins). They are not
+# packaged in the AUR, so this package ships them from the upstream
+# release, verified against the checksum published in the registry.
+#
+pkgname=opengamepadui-lutris
+pkgver=v2.0.0
+pkgrel=1
+pkgdesc="Lutris library extension for OpenGamepadUI"
+arch=('x86_64')
+url="https://github.com/ShadowBlip/OpenGamepadUI-lutris"
+license=('GPL')
+depends=('opengamepadui-bin')
+provides=('opengamepadui-lutris')
+source=("lutris.zip::https://github.com/ShadowBlip/OpenGamepadUI-lutris/releases/download/v2.0.0/lutris.zip")
+sha256sums=('4958bd2ac4ca8524afb695cfc72d994a9749545b5addf3aafa66f5d8646c9465')
+
+package() {
+	install -Dm644 "${srcdir}/lutris.zip" \
+		"${pkgdir}/usr/local/share/pyrite/plugins/lutris.zip"
+
+	install -Dm644 "${pkgdir}/usr/local/share/pyrite/plugins/lutris.zip" \
+		"${pkgdir}/usr/share/opengamepadui/plugins/lutris.zip"
+}
+
+post_install() {
+	echo "The Lutris extension for OpenGamepadUI has been installed."
+	echo "Run 'pyrite-plugins' to activate it for your user."
+}

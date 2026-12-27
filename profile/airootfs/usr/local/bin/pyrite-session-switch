@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# Pyrite — switch the default session.
+#
+# The console (OpenGamepadUI inside Gamescope) is the default. This
+# helper switches between the console and the desktop, which is useful
+# after an installation where the user prefers one or the other.
+#
+set -euo pipefail
+
+readonly AUTOLOGIN_FILE="/etc/sddm.conf.d/autologin.conf"
+
+usage() {
+	cat <<'EOF'
+Usage: pyrite-session-switch [console|desktop|status]
+
+  console   auto-login into the OpenGamepadUI Gamescope session (default)
+  desktop   auto-login into the KDE Plasma (Gamescope) session
+  status    show the current default session
+EOF
+}
+
+[[ $EUID -eq 0 ]] || { echo "Must be run as root." >&2; exit 1; }
+
+case "${1:-status}" in
+	console)
+		session="opengamepadui-gamescope.desktop"
+		;;
+	desktop)
+		session="plasma-gamescope.desktop"
+		;;
+	status)
+		if [[ -r "${AUTOLOGIN_FILE}" ]]; then
+			grep -E '^Session=' "${AUTOLOGIN_FILE}" || true
+		else
+			echo "No autologin configuration found."
+		fi
+		exit 0
+		;;
+	*)
+		usage
+		exit 1
+		;;
+esac
+
+mkdir -p "$(dirname "${AUTOLOGIN_FILE}")"
+
+cat > "${AUTOLOGIN_FILE}" <<EOF
+[Autologin]
+Session=${session}
+User=gamer
+Relogin=false
+EOF
+
+echo "The default session is now ${session}."
+echo "Restart the display manager or reboot for it to take effect."

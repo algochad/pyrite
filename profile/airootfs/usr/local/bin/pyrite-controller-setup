@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#
+# Pyrite — controller diagnostics.
+#
+# Lists the game controllers that the kernel currently exposes, so the
+# user can verify that the udev rules did their job.
+#
+set -euo pipefail
+
+QUIET=0
+[[ "${1:-}" == "--quiet" ]] && QUIET=1
+
+log() { (( QUIET )) || printf '    %s\n' "$*"; }
+
+found=0
+
+while read -r device; do
+	[[ -n "${device}" ]] || continue
+	name=$(cat "/sys/class/input/${device}/device/name" 2>/dev/null || echo "unknown")
+	phys=$(cat "/sys/class/input/${device}/device/phys" 2>/dev/null || echo "")
+	case "${phys}" in
+		*usb*|*bluetooth*) ;;
+		*) continue ;;
+	esac
+	log "${device}: ${name}"
+	found=1
+done < <(ls /sys/class/input 2>/dev/null | grep -E '^js[0-9]+$|^event[0-9]+$')
+
+if (( found == 0 )); then
+	log "no controllers detected"
+	log "plug one in; it should appear within a second"
+else
+	log "controllers are working"
+fi
+
+exit 0

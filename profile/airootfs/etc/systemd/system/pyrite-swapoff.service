@@ -1,0 +1,11 @@
+[Unit]
+Description=Turn off zram swap on battery
+ConditionACPower=false
+After=systemd-suspend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block stop systemd-zram-swap@zram0.service
+
+[Install]
+WantedBy=sleep.target

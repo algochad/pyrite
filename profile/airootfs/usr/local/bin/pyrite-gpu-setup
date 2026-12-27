@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#
+# Pyrite — GPU diagnostics and configuration.
+#
+# Reports the graphics hardware, the Vulkan drivers that are available
+# and whether the session runs on the discrete GPU. On a hybrid
+# graphics laptop it can enable the PRIME setup, which is what makes
+# games run on the discrete card.
+#
+set -euo pipefail
+
+log() { printf '    %s\n' "$*"; }
+
+echo "Graphics adapters:"
+for card in /sys/class/drm/card*/device; do
+	[[ -e "${card}" ]] || continue
+	name=$(cat "${card}/uevent" 2>/dev/null | grep -E '^DRIVER=' | cut -d= -f2 || echo unknown)
+	vendor=$(cat "${card}/vendor" 2>/dev/null || echo "?")
+	[[ "${vendor}" == "0x8086" ]] && vendor="Intel"
+	[[ "${vendor}" == "0x1002" ]] && vendor="AMD"
+	[[ "${vendor}" == "0x10de" ]] && vendor="NVIDIA"
+	log "$(basename "$(dirname "${card}")"): ${vendor} (${name})"
+done
+
+echo
+echo "Vulkan ICDs:"
+if command -v vulkaninfo >/dev/null 2>&1; then
+	vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverName|apiVersion' | head -12 || log "no Vulkan device"
+else
+	log "vulkan-tools is not installed"
+fi
+
+echo
+if command -v prime-run >/dev/null 2>&1; then
+	log "prime-run is available: the discrete GPU can be used."
+	log "Enable it with:  pyrite-gpu-setup --enable-prime"
+else
+	log "No PRIME setup found (single GPU system or no nvidia-prime installed)."
+fi
+
+if [[ "${1:-}" == "--enable-prime" ]]; then
+	if [[ $EUID -eq 0 ]]; then
+		cat > /etc/environment.d/90-pyrite-prime.conf <<'EOF'
+# Run applications on the discrete GPU when one is available.
+__NV_PRIME_RENDER_OFFLOAD=1
+__GLX_VENDOR_LIBRARY_NAME=nvidia
+EOF
+		echo "PRIME environment configured. Log out and back in for it to take effect."
+	else
+		echo "Must be run as root to enable PRIME." >&2
+		exit 1
+	fi
+fi

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=OpenGamepadUI (Gamescope)
+Comment=Console gaming session: OpenGamepadUI running inside Gamescope
+Keywords=games;gaming;console;opengamepadui;gamescope;
+Exec=/usr/local/bin/opengamepadui-session
+Type=Application
+DesktopNames=Pyrite Console

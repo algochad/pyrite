@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Controller Setup
+GenericName=Controller Diagnostics
+Comment=Check that game controllers are detected correctly
+Icon=input-gaming
+Exec=/usr/local/bin/pyrite-controller-setup
+Terminal=true
+Categories=Settings;HardwareSettings;
+Keywords=controller;gamepad;joystick;

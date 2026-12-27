@@ -1,0 +1,32 @@
+# Maintainer: Pyrite Project
+#
+# The OpenGamepadUI native extensions are published as prebuilt plugin
+# archives by the official plugin registry
+# (https://github.com/ShadowBlip/OpenGamepadUI-plugins). They are not
+# packaged in the AUR, so this package ships them from the upstream
+# release, verified against the checksum published in the registry.
+#
+pkgname=opengamepadui-flathub
+pkgver=v2.0.0
+pkgrel=1
+pkgdesc="FlatHub store and library extension for OpenGamepadUI"
+arch=('x86_64')
+url="https://github.com/ShadowBlip/OpenGamepadUI-flathub"
+license=('GPL')
+depends=('opengamepadui-bin')
+provides=('opengamepadui-flathub')
+source=("flathub.zip::https://github.com/ShadowBlip/OpenGamepadUI-flathub/releases/download/v2.0.0/flathub.zip")
+sha256sums=('c14f54a1636d19dbcc8105309172084ecc5bebfbb44717deb9ac173270e90608')
+
+package() {
+	install -Dm644 "${srcdir}/flathub.zip" \
+		"${pkgdir}/usr/local/share/pyrite/plugins/flathub.zip"
+
+	install -Dm644 "${pkgdir}/usr/local/share/pyrite/plugins/flathub.zip" \
+		"${pkgdir}/usr/share/opengamepadui/plugins/flathub.zip"
+}
+
+post_install() {
+	echo "The FlatHub extension for OpenGamepadUI has been installed."
+	echo "Run 'pyrite-plugins' to activate it for your user."
+}

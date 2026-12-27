@@ -1,0 +1,8 @@
+# Build artifacts
+/.work/
+/work/
+/out/
+/localrepo/
+
+# The upstream packages that the build downloads
+/aur/*/*.pkg.tar.*

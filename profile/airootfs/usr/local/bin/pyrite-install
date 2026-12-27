@@ -1,0 +1,649 @@
+#!/usr/bin/env bash
+#
+# Pyrite — installation wizard.
+#
+# A thin, opinionated front-end around archinstall. It collects the
+# answers a console gaming OS needs, writes an archinstall configuration
+# and a credentials file, and then hands over to archinstall in
+# unattended ("silent") mode.
+#
+# The wizard deliberately keeps the number of questions small. Anything
+# that is not asked here is derived:
+#
+#   * the package set is the same list that builds the ISO
+#     (/usr/local/share/pyrite/packages.x86_64),
+#   * the mirror configuration is taken from the live system's
+#     /etc/pacman.conf, so the installed system keeps using the
+#     CachyOS repositories the ISO was built from,
+#   * the greeter is SDDM and the default session is the OpenGamepadUI
+#     console, which is what makes the installed system behave like the
+#     live one.
+#
+# Usage:
+#   pyrite-install                 # interactive wizard
+#   pyrite-install --unattended    # non-interactive, uses defaults
+#
+set -euo pipefail
+
+readonly WIZARD_DIR="/usr/local/share/pyrite"
+readonly CONFIG_FILE="/tmp/pyrite-archinstall-config.json"
+readonly CREDS_FILE="/tmp/pyrite-archinstall-creds.json"
+readonly POSTINSTALL_FILE="/tmp/pyrite-postinstall.sh"
+
+log() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "The installer must run as root."
+
+# ---------------------------------------------------------------------------
+# Detect the block devices that can be installed to.
+# ---------------------------------------------------------------------------
+list_disks() {
+	local -a disks=()
+	local disk size
+	while read -r disk; do
+		[[ -n "${disk}" ]] || continue
+		# Skip removable devices: an installation target is always a
+		# fixed internal disk.
+		[[ "$(cat "/sys/block/${disk}/removable" 2>/dev/null || echo 0)" == "0" ]] || continue
+		size=$(lsblk -bdn -o SIZE "/dev/${disk}" 2>/dev/null || echo 0)
+		(( size > 10 * 1024 * 1024 * 1024 )) || continue
+		disks+=("${disk}")
+	done < <(lsblk -dpno NAME,TYPE | awk '$2=="disk"{print $1}' | sed 's#/dev/##')
+	printf '%s\n' "${disks[@]:-}"
+}
+
+disk_model() {
+	local model
+	model=$(cat "/sys/block/$1/device/model" 2>/dev/null | sed 's/[[:space:]]*$//' || true)
+	[[ -n "${model}" ]] && printf '%s' "${model}" || printf 'unknown'
+}
+
+disk_size_human() {
+	local bytes
+	bytes=$(lsblk -bdn -o SIZE "/dev/$1" 2>/dev/null || echo 0)
+	numfmt --to=iec-i --suffix=B "${bytes}" 2>/dev/null || printf '%sB' "${bytes}"
+}
+
+# ---------------------------------------------------------------------------
+# Prompt helpers.
+# ---------------------------------------------------------------------------
+ask() {
+	local prompt="$1" default="${2:-}" answer
+	if [[ -n "${default}" ]]; then
+		read -r -p "${prompt} [${default}]: " answer || true
+		printf '%s' "${answer:-${default}}"
+	else
+		read -r -p "${prompt}: " answer || true
+		printf '%s' "${answer}"
+	fi
+}
+
+ask_yes_no() {
+	local prompt="$1" default="${2:-y}" answer
+	read -r -p "${prompt} [${default}/n]: " answer || true
+	answer="${answer:-${default}}"
+	[[ "${answer,,}" == "y" ]]
+}
+
+# ---------------------------------------------------------------------------
+# Wizard steps.
+# ---------------------------------------------------------------------------
+UNATTENDED=0
+[[ "${1:-}" == "--unattended" ]] && UNATTENDED=1
+
+log "Pyrite installation wizard"
+echo
+
+HOSTNAME="pyrite"
+USERNAME="gamer"
+PASSWORD=""
+BOOTLOADER="Systemd-boot"
+FILESYSTEM="btrfs"
+ENCRYPTION="no"
+TIMEZONE="UTC"
+KEYBOARD="us"
+
+if (( UNATTENDED == 0 )); then
+	HOSTNAME=$(ask "Hostname" "${HOSTNAME}")
+	[[ -n "${HOSTNAME}" ]] || HOSTNAME="pyrite"
+
+	USERNAME=$(ask "Username" "${USERNAME}")
+	[[ -n "${USERNAME}" ]] || USERNAME="gamer"
+
+	if ask_yes_no "Set a password for ${USERNAME}?" "y"; then
+		read -r -s -p "Password: " PASSWORD; echo
+		read -r -s -p "Repeat password: " PASSWORD2; echo
+		if [[ "${PASSWORD}" != "${PASSWORD2}" ]]; then
+			warn "Passwords do not match, using an empty password."
+			PASSWORD=""
+		fi
+	fi
+
+	TIMEZONE=$(ask "Timezone" "${TIMEZONE}")
+	[[ -n "${TIMEZONE}" ]] || TIMEZONE="UTC"
+
+	KEYBOARD=$(ask "Keyboard layout" "${KEYBOARD}")
+	[[ -n "${KEYBOARD}" ]] || KEYBOARD="us"
+
+	echo
+	echo "Bootloader:"
+	echo "  1) systemd-boot            (recommended for UEFI)"
+	echo "  2) grub                    (legacy BIOS, or mixed firmware)"
+	echo "  3) grub + systemd-boot      (install both)"
+	BOOT_CHOICE=$(ask "Choice" "1")
+	case "${BOOT_CHOICE}" in
+		2) BOOTLOADER="Grub" ;;
+		3) BOOTLOADER="Grub" ;;
+		*) BOOTLOADER="Systemd-boot" ;;
+	esac
+
+	echo
+	echo "Filesystem:"
+	echo "  1) btrfs   (snapshots, recommended)"
+	echo "  2) ext4"
+	echo "  3) xfs"
+	FS_CHOICE=$(ask "Choice" "1")
+	case "${FS_CHOICE}" in
+		2) FILESYSTEM="ext4" ;;
+		3) FILESYSTEM="xfs" ;;
+		*) FILESYSTEM="btrfs" ;;
+	esac
+
+	if ask_yes_no "Encrypt the root partition (LUKS)?" "n"; then
+		ENCRYPTION="yes"
+	fi
+fi
+
+# --- target disk ----------------------------------------------------------
+DISKS=()
+mapfile -t DISKS < <(list_disks)
+
+if (( ${#DISKS[@]} == 0 )); then
+	die "No suitable installation target found."
+fi
+
+echo
+log "Available disks:"
+for disk in "${DISKS[@]}"; do
+	printf '    %-12s %-10s %s\n' "/dev/${disk}" "$(disk_size_human "${disk}")" "$(disk_model "${disk}")"
+done
+echo
+
+if (( UNATTENDED )); then
+	TARGET="${DISKS[0]}"
+else
+	while true; do
+		TARGET=$(ask "Install to which disk? (e.g. ${DISKS[0]})" "${DISKS[0]}")
+		TARGET="${TARGET#/dev/}"
+		if printf '%s\n' "${DISKS[@]}" | grep -qx "${TARGET}"; then
+			break
+		fi
+		warn "'${TARGET}' is not one of the listed disks."
+	done
+fi
+
+echo
+if ! ask_yes_no "Erase ${TARGET} (/dev/${TARGET}) and install Pyrite? ALL DATA ON IT WILL BE LOST." "n"; then
+	die "Aborted by user."
+fi
+
+# ---------------------------------------------------------------------------
+# The post-install script.
+#
+# archinstall executes the entries of "custom_commands" inside the
+# installed system, each as a separate script. This one applies the
+# Pyrite specific configuration that archinstall does not know about.
+# ---------------------------------------------------------------------------
+cat > "${POSTINSTALL_FILE}" <<'POSTINSTALL'
+#!/usr/bin/env bash
+# Applied inside the installed system by pyrite-install.
+set -euxo pipefail
+
+# --- repositories ---------------------------------------------------------
+# The installed system must be able to update itself from the same
+# repositories the ISO was built from, including the CachyOS ones.
+# The v3 repositories carry packages compiled for x86-64-v3 (AVX2 and
+# friends). They are listed first so that the optimised builds win, but
+# only when the CPU can actually run them: on an older processor the
+# baseline packages are preferred, because a v3 binary dies with an
+# illegal instruction.
+cat > /etc/pacman.conf <<'PACCONF'
+[options]
+Architecture = x86_64 x86_64_v3
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Optional
+HoldPkg = pacman glibc
+ParallelDownloads = 10
+CheckSpace
+
+[core]
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch
+[extra]
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch
+[multilib]
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch
+
+[cachyos-v3]
+Server = https://mirror.cachyos.org/repo/x86_64_v3/$repo
+[cachyos-core-v3]
+Server = https://mirror.cachyos.org/repo/x86_64_v3/$repo
+[cachyos-extra-v3]
+Server = https://mirror.cachyos.org/repo/x86_64_v3/$repo
+[cachyos]
+Server = https://mirror.cachyos.org/repo/x86_64/$repo
+PACCONF
+
+# Reorder the repositories according to the capabilities of the CPU.
+if grep -qw avx2 /proc/cpuinfo; then
+	echo "This CPU supports AVX2: the x86-64-v3 packages are preferred."
+else
+	echo "This CPU does not support AVX2: the baseline packages are used."
+	python3 - <<'PY'
+import re
+
+path = "/etc/pacman.conf"
+with open(path, encoding="utf-8") as handle:
+	text = handle.read()
+
+blocks = re.split(r"(?m)^(?=\[)", text)
+header = blocks[0]
+sections = {}
+order = []
+
+for block in blocks[1:]:
+	name = re.match(r"\[([^\]]+)\]", block)
+	if not name:
+		continue
+	name = name.group(1)
+	sections[name] = block
+	order.append(name)
+
+v3 = [n for n in order if n.startswith("cachyos") and "v3" in n]
+base = [n for n in order if n.startswith("cachyos") and "v3" not in n]
+others = [n for n in order if n not in v3 and n not in base]
+
+new_order = ["core", "extra", "multilib"] + base + v3 + others
+
+out = header
+for name in new_order:
+	if name in sections:
+		out += sections[name]
+
+with open(path, "w", encoding="utf-8") as handle:
+	handle.write(out)
+PY
+fi
+
+# --- CachyOS keyring ------------------------------------------------------
+# Required so that the CachyOS repository databases can be verified.
+pacman-key --init >/dev/null 2>&1 || true
+pacman-key --populate archlinux >/dev/null 2>&1 || true
+if ! pacman -Q cachyos-keyring >/dev/null 2>&1; then
+	pacman -Sy --noconfirm --needed cachyos-keyring || true
+fi
+
+# --- console session ------------------------------------------------------
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/autologin.conf <<'AUTOLOGIN'
+[Autologin]
+Session=opengamepadui-gamescope.desktop
+User=__PYRITE_USER__
+Relogin=false
+AUTOLOGIN
+
+cat > /etc/sddm.conf <<'SDDM'
+[General]
+DisplayServer=wayland
+Theme=cachyos-simplyblack
+AllowNullSessions=false
+SessionDir=/usr/share/wayland-sessions
+WaylandSessionDir=/usr/share/wayland-sessions
+X11SessionDir=/usr/share/xsessions
+SDDM
+
+# --- performance tuning ---------------------------------------------------
+install -d /etc/sysctl.d /etc/modules-load.d /etc/udev/rules.d
+cat > /etc/sysctl.d/99-gaming.conf <<'SYSCTL'
+vm.max_map_count = 2147483642
+vm.swappiness = 10
+vm.vfs_cache_pressure = 50
+vm.dirty_ratio = 20
+vm.dirty_background_ratio = 5
+vm.dirty_expire_centisecs = 300
+vm.dirty_writeback_centisecs = 100
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.core.rmem_default = 1048576
+net.core.wmem_default = 1048576
+net.core.optmem_max = 65536
+net.ipv4.tcp_fastopen = 3
+net.ipv4.tcp_low_latency = 1
+net.ipv4.tcp_slow_start_after_idle = 0
+net.ipv4.tcp_no_metrics_save = 1
+net.ipv4.tcp_congestion_control = bbr
+net.core.default_qdisc = fq
+net.ipv4.udp_rmem_min = 8192
+net.ipv4.udp_wmem_min = 8192
+net.ipv4.ip_local_port_range = 10240 65000
+fs.file-max = 2097152
+fs.nr_open = 2097152
+net.ipv4.tcp_max_syn_backlog = 4096
+net.core.somaxconn = 4096
+kernel.sched_rt_runtime_us = 950000
+kernel.sched_rr_timeslice_ms = 10
+kernel.printk_delay_msec = 200
+kernel.printk_ratelimit = 5
+kernel.printk_ratelimit_burst = 10
+kernel.watchdog = 1
+SYSCTL
+
+cat > /etc/modules-load.d/ntsync.conf <<'NTSYNC'
+ntsync
+NTSYNC
+
+# --- controller permissions ----------------------------------------------
+cat > /etc/udev/rules.d/99-gaming-controllers.rules <<'UDEV'
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="input", ENV{ID_INPUT_GAMEPAD}=="1", TAG+="uaccess", TAG+="seat"
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess", TAG+="seat"
+UDEV
+
+# --- gamemode -------------------------------------------------------------
+cat > /etc/gamemode.ini <<'GAMEMODE'
+[general]
+user_group=gamemode
+soft_set_other=1
+renice=10
+iocl=io
+governor=performance
+soft_set=1
+poll=1
+timeout=5
+GAMEMODE
+
+# --- user groups ----------------------------------------------------------
+# The console user needs the groups that grant access to controllers,
+# DRM render nodes and the gamemode daemon.
+usermod -aG wheel,gamemode,input,video,audio,storage,network,lp __PYRITE_USER__ || true
+
+# --- display manager ------------------------------------------------------
+# The display manager has to be enabled by hand: the installer runs outside
+# of systemd, so the package hook that would do it cannot run.
+mkdir -p /etc/systemd/system
+# Only the alias is created: a second link to the same unit makes
+# systemd resolve the unit name in a loop.
+ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service
+
+# The first boot wizard asks for the timezone and the locale. The wizard
+# above has already configured both, so the prompt would only get in the
+# way of the automatic login.
+ln -sfn /dev/null /etc/systemd/system/systemd-firstboot.service
+
+# --- first boot wizard ----------------------------------------------------
+systemctl enable pyrite-firstboot.service || true
+
+# --- remove the live-only bits -------------------------------------------
+# The live ISO grants the "gamer" account passwordless sudo. The
+# installed system uses the account that was just created, which has a
+# proper password.
+rm -f /etc/sudoers.d/gamer
+POSTINSTALL
+
+# Substitute the username into the post-install script.
+# --- runtime files --------------------------------------------------------
+# The console session, the helper scripts, the systemd units and the
+# OpenGamepadUI extensions are not packages: they live in the image's
+# own filesystem. They are embedded into the post-install script, because
+# the target filesystem is created from scratch and the live system is not
+# visible from inside the installation environment.
+emit_file() {
+	local path="$1" mode="$2"
+	[[ -f "${path}" ]] || return 0
+	{
+		printf 'mkdir -p "$(dirname "/%s")"\n' "${path}"
+		printf 'base64 -d > "/%s" <<PYRITE_FILE\n' "${path}"
+		base64 -w0 "${path}"
+		printf '\nPYRITE_FILE\n'
+		printf 'chmod %s "/%s"\n' "${mode}" "${path}"
+	} >> "${POSTINSTALL_FILE}"
+}
+
+emit_file /usr/local/bin/opengamepadui-session 755
+emit_file /usr/local/bin/plasma-gamescope-session 755
+emit_file /usr/local/bin/pyrite-plugins 755
+emit_file /usr/local/bin/pyrite-session-switch 755
+emit_file /usr/local/bin/pyrite-v3 755
+emit_file /usr/local/bin/pyrite-controller-setup 755
+emit_file /usr/local/bin/pyrite-gpu-setup 755
+emit_file /usr/local/bin/pyrite-firstboot 755
+emit_file /usr/share/wayland-sessions/opengamepadui-gamescope.desktop 644
+emit_file /usr/share/wayland-sessions/plasma-gamescope.desktop 644
+emit_file /usr/local/share/pyrite/plugins-bundled/steam.zip 644
+emit_file /usr/local/share/pyrite/plugins-bundled/lutris.zip 644
+emit_file /usr/local/share/pyrite/plugins-bundled/flathub.zip 644
+emit_file /etc/systemd/system/pyrite-firstboot.service 644
+emit_file /etc/systemd/system/pyrite-plasma-gamescope.service 644
+emit_file /etc/systemd/system/pyrite-swapoff.service 644
+emit_file /etc/profile.d/pyrite.sh 644
+emit_file /etc/environment.d/99-pyrite.conf 644
+emit_file /etc/skel/.zshrc 644
+emit_file /etc/motd 644
+for app in /usr/local/share/applications/pyrite-*.desktop; do
+	emit_file "${app}" 644
+done
+
+sed -i "s/__PYRITE_USER__/${USERNAME}/g" "${POSTINSTALL_FILE}"
+chmod +x "${POSTINSTALL_FILE}"
+
+# ---------------------------------------------------------------------------
+# Build the archinstall configuration.
+# ---------------------------------------------------------------------------
+
+# The package list of the installed system is the same one the ISO was
+# built from. Keeping them in sync means "what you tested is what you
+# get".
+PACKAGES_FILE="${WIZARD_DIR}/packages.x86_64"
+PACKAGE_LIST=()
+if [[ -r "${PACKAGES_FILE}" ]]; then
+	mapfile -t PACKAGE_LIST < <(grep -vE '^\s*(#|$)' "${PACKAGES_FILE}")
+fi
+if (( ${#PACKAGE_LIST[@]} == 0 )); then
+	warn "Package list not found at ${PACKAGES_FILE}, using a minimal set."
+	PACKAGE_LIST=("base" "linux-cachyos" "linux-firmware" "sddm" "gamescope" "steam")
+fi
+
+# The packages that only exist in the local offline AUR repository
+# cannot be installed on the target system (the repository lives on the
+# ISO, not on the target). They are filtered out here; the equivalent
+# repository packages are used instead, and the AUR packages can be
+# rebuilt on the installed system with paru.
+LOCAL_ONLY_RE='^(opengamepadui-(bin|steam|lutris|flathub)|proton-ge-custom-bin|mako-render|dxvk-bin|vkd3d-proton-bin|heroic-games-launcher-bin|gamescope-session-plus-git|umu-launcher-git|steamcmd)$'
+FILTERED_LIST=()
+for package in "${PACKAGE_LIST[@]}"; do
+	if [[ "${package}" =~ ${LOCAL_ONLY_RE} ]]; then
+		continue
+	fi
+	FILTERED_LIST+=("${package}")
+done
+
+if (( ${#FILTERED_LIST[@]} != ${#PACKAGE_LIST[@]} )); then
+	warn "Some local-only packages were removed from the installation set;"
+	warn "rebuild them on the installed system with paru if you need them."
+fi
+
+# A btrfs root gets the subvolume layout that the Arch convention uses;
+# ext4 and xfs get a single partition.
+if [[ "${FILESYSTEM}" == "btrfs" ]]; then
+	ROOT_FS_BLOCK=$(cat <<JSON
+{
+  "btrfs": {
+    "subvolumes": {
+      "@home": "/home",
+      "@log": "/var/log",
+      "@pkgcache": "/var/cache/pacman/pkg"
+    }
+  },
+  "encrypted": $([[ "${ENCRYPTION}" == "yes" ]] && echo true || echo false),
+  "filesystem": {
+    "format": "btrfs",
+    "mount_options": ["compress=zstd", "noatime"]
+  },
+  "mountpoint": "/",
+  "size": "100%",
+  "start": "5MiB",
+  "type": "primary",
+  "wipe": true
+}
+JSON
+)
+else
+	ROOT_FS_BLOCK=$(cat <<JSON
+{
+  "encrypted": $([[ "${ENCRYPTION}" == "yes" ]] && echo true || echo false),
+  "filesystem": {
+    "format": "${FILESYSTEM}"
+  },
+  "mountpoint": "/",
+  "size": "100%",
+  "start": "5MiB",
+  "type": "primary",
+  "wipe": true
+}
+JSON
+)
+fi
+
+EFI_PARTITION=$(cat <<'JSON'
+{
+  "encrypted": false,
+  "filesystem": {
+    "format": "fat32",
+    "mount_options": ["umask=0077"]
+  },
+  "flags": ["boot", "esp"],
+  "mountpoint": "/boot",
+  "size": "1GiB",
+  "start": "5MiB",
+  "type": "primary",
+  "wipe": true
+}
+JSON
+)
+
+# The whole configuration is assembled with python so that the embedded
+# post-install script is correctly JSON escaped.
+python3 - "${CONFIG_FILE}" "${POSTINSTALL_FILE}" "${HOSTNAME}" "${KEYBOARD}" "${TIMEZONE}" \
+	"${BOOTLOADER}" "${TARGET}" "${EFI_PARTITION}" "${ROOT_FS_BLOCK}" "${FILTERED_LIST[@]}" <<'PY'
+import json
+import sys
+
+(config_path, script_path, hostname, keyboard, timezone, bootloader, target,
+ efi_json, root_json, *packages) = sys.argv[1:]
+
+with open(script_path, encoding="utf-8") as handle:
+    script = handle.read()
+
+config = {
+    "archinstall-language": "English",
+    "audio_config": {"audio": "pipewire"},
+    "bootloader_config": {"bootloader": bootloader, "uki": False, "removable": False},
+    "custom_commands": [script],
+    "debug": False,
+    "disk_config": {
+        "config_type": "default_layout",
+        "device_modifications": [
+            {
+                "device": f"/dev/{target}",
+                "partitions": [json.loads(efi_json), json.loads(root_json)],
+                "wipe": True,
+            }
+        ],
+    },
+    "hostname": hostname,
+    "kernels": ["linux-cachyos"],
+    "locale_config": {"kb_layout": keyboard, "sys_enc": "UTF-8", "sys_lang": "en_US.UTF-8"},
+    "mirror_config": {
+        "custom_servers": [],
+        "mirror_regions": {},
+        "optional_repositories": [],
+        "custom_repositories": [],
+    },
+    "network_config": {"type": "iso", "nics": []},
+    "no_pkg_lookups": False,
+    "ntp": True,
+    "offline": False,
+    "packages": packages,
+    "pacman_config": {"color": "Always", "parallel_downloads": 10},
+    "profile_config": {
+        "gfx_driver": "All open-source",
+        "greeter": "sddm",
+        "profile": {"details": ["KDE Plasma"], "main": "Desktop"},
+    },
+    "script": "guided",
+    "silent": True,
+    "swap": {"enabled": False, "algorithm": "zram"},
+    "timezone": timezone,
+    "version": "2.8.6",
+}
+
+with open(config_path, "w", encoding="utf-8") as handle:
+    json.dump(config, handle, indent=2)
+PY
+
+# --- credentials -----------------------------------------------------------
+# The password is stored as a SHA-512 crypt hash, which is what
+# archinstall expects in the credentials file.
+if [[ -n "${PASSWORD}" ]]; then
+	PASSWORD_HASH=$(python3 -c 'import crypt,sys; print(crypt.crypt(sys.argv[1], crypt.mksalt(crypt.METHOD_SHA512)))' "${PASSWORD}")
+else
+	PASSWORD_HASH="*"
+fi
+
+cat > "${CREDS_FILE}" <<JSON
+{
+  "users": [
+    {
+      "sudo": true,
+      "username": "${USERNAME}",
+      "enc_password": "${PASSWORD_HASH}"
+    }
+  ],
+  "root_enc_password": "${PASSWORD_HASH}"
+}
+JSON
+
+chmod 0600 "${CREDS_FILE}"
+
+# ---------------------------------------------------------------------------
+# Hand over to archinstall.
+# ---------------------------------------------------------------------------
+log "Starting the installation with archinstall."
+echo "    configuration : ${CONFIG_FILE}"
+echo "    credentials   : ${CREDS_FILE}"
+echo
+echo "This will take a while: the packages are downloaded and installed"
+echo "into the target system. Do not interrupt it."
+echo
+
+archinstall \
+	--config "${CONFIG_FILE}" \
+	--creds "${CREDS_FILE}" \
+	--silent
+
+log "Installation finished."
+cat <<'DONE'
+
+The system is installed. Remove the installation media and reboot.
+
+The console starts automatically in the OpenGamepadUI Gamescope session.
+To get to the desktop for maintenance, log out at the greeter and pick
+"Plasma (Gamescope)".
+
+DONE

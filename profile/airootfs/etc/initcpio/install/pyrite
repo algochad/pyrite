@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#
+# Pyrite - the hook that finds the live medium.
+#
+# The hook itself is in /etc/initcpio/hooks/pyrite; it needs nothing
+# but the tools of the base hook.
+#
+
+build() {
+    add_runscript
+}

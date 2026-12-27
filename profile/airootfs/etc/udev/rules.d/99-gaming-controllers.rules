@@ -1,0 +1,83 @@
+# Pyrite — udev rules for game controllers.
+#
+# Two problems are solved here:
+#
+# 1. Access. By default a controller plugged in while a user is logged in
+#    is owned by root and only accessible to the "input" group. The
+#    uaccess tag gives the user who is currently seated at the machine
+#    direct access, which is what libinput/SDL/Steam expect.
+#
+# 2. Permissions for the 32-bit and 64-bit helper libraries. Games
+#    commonly read the controller directly (e.g. for DualSense light bar
+#    or haptics), and a controller that is root:root with restrictive
+#    modes makes those calls fail with EACCES.
+#
+# The hardware IDs below cover the controllers that matter in practice:
+#   * Sony DualSense (PS5)        045e:0ce6
+#   * Sony DualSense Edge         045e:0df2
+#   * Sony DualShock 4 (PS4)      045e:0c09 / 045e:0ba0
+#   * Sony DualShock 4 v2         045e:0e26 / 045e:0e30
+#   * Sony PS3/4 legacy           045e:0268
+#   * Microsoft Xbox One/Series   045e:02e8 / 045e:02ea / 045e:02fd / 045e:0b05 / 045e:0b13
+#   * Microsoft Xbox 360           045e:028e / 045e:0289 / 045e:0291
+#   * 8BitDo                       044f:0d10 / 044f:0d05 / 044f:0d09 / 044f:0d0b / 044f:0d06
+#   * Nintendo Switch Pro          057e:2009
+#   * Generic USB gamepad          046d:c216 / 046d:c21a / 046d:c294 / 046d:c299 / 046d:c29a
+#   * Valve Steam Controller       28de:1102 / 28de:1101 / 28de:1104 / 28de:1105
+#
+# Matching on the vendor/product id is exact; everything else is handled
+# by the generic "usb_gamepad" hwdb shipped with systemd.
+
+# --- Sony ------------------------------------------------------------------
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0ce6", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0df2", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0c09", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0ba0", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0e26", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0e30", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0268", MODE="0660", TAG+="uaccess", TAG+="seat"
+
+# --- Microsoft -------------------------------------------------------------
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02e8", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02ea", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="02fd", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0b05", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0b13", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0289", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="0291", MODE="0660", TAG+="uaccess", TAG+="seat"
+
+# --- 8BitDo ----------------------------------------------------------------
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", ATTR{idProduct}=="0d10", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", ATTR{idProduct}=="0d05", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", ATTR{idProduct}=="0d09", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", ATTR{idProduct}=="0d0b", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="044f", ATTR{idProduct}=="0d06", MODE="0660", TAG+="uaccess", TAG+="seat"
+
+# --- Nintendo / Valve ------------------------------------------------------
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="2009", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", ATTR{idProduct}=="1101", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", ATTR{idProduct}=="1102", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", ATTR{idProduct}=="1104", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="28de", ATTR{idProduct}=="1105", MODE="0660", TAG+="uaccess", TAG+="seat"
+
+# --- Generic gamepads ------------------------------------------------------
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c216", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c21a", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c294", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c299", MODE="0660", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c29a", MODE="0660", TAG+="uaccess", TAG+="seat"
+
+# --- Bluetooth controllers -------------------------------------------------
+# Bluetooth devices are matched by their device name, because their
+# USB vendor/product ids are the generic Bluetooth ones.
+ACTION=="add", SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", TAG+="uaccess", TAG+="seat"
+ACTION=="add", SUBSYSTEM=="input", ENV{ID_INPUT_GAMEPAD}=="1", TAG+="uaccess", TAG+="seat"
+
+# --- Generic input devices -------------------------------------------------
+# Every joystick/gamepad that reaches the input subsystem gets the
+# seated user's access, regardless of the vendor. This covers the long
+# tail of third party pads that the explicit rules above do not list.
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess", TAG+="seat"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_JOYSTICK}=="1", MODE="0660", GROUP="input", TAG+="uaccess", TAG+="seat"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_GAMEPAD}=="1", MODE="0660", GROUP="input", TAG+="uaccess", TAG+="seat"

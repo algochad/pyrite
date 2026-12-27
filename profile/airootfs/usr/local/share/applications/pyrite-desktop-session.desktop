@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Desktop Mode (Plasma in Gamescope)
+GenericName=Desktop Session
+Comment=Switch to the KDE Plasma desktop running inside Gamescope
+Icon=computer
+Exec=/usr/local/bin/plasma-gamescope-session
+Terminal=false
+Categories=System;Game;
+Keywords=desktop;plasma;gamescope;
+StartupNotify=true

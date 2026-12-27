@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Gamescope (Plus)
+Comment=Gamescope with fsync, pointer exposure and XWayland tweaks
+Exec=/usr/bin/gamescope-session-plus-tuned
+Type=Application
+Keywords=games;gaming;gamescope;

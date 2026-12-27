@@ -1,0 +1,36 @@
+# Maintainer: Pyrite Project
+#
+# An enhanced Gamescope session launcher. The upstream gamescope-session
+# package ships the basic session files; this variant adds the flags
+# that a gaming console needs:
+#
+#   --expose-ptr    lets a game position its own cursor correctly
+#   --fsync         frame synchronisation for tear-free output
+#   --rt            realtime scheduling hints for the compositor
+#   --xwayland-count 2
+#                   two XWayland screens, which several Proton titles
+#                   require to detect a multi-monitor environment
+#
+pkgname=gamescope-session-plus-git
+pkgver=r1.0
+pkgrel=1
+pkgdesc="Enhanced Gamescope session launcher with fsync, pointer exposure and XWayland tweaks"
+arch=('any')
+url="https://github.com/ShadowBlip/gamescope-session-opengamepadui"
+license=('MIT')
+depends=('gamescope')
+provides=('gamescope-session-plus')
+# The files are shipped next to the PKGBUILD, so no source download is
+# needed.
+source=()
+sha256sums=()
+
+package() {
+	# The name differs from the one of the upstream gamescope-session
+	# package, which installs /usr/bin/gamescope-session-plus itself.
+	install -Dm755 "${startdir}/gamescope-session-plus" \
+		"${pkgdir}/usr/bin/gamescope-session-plus-tuned"
+
+	install -Dm644 "${startdir}/gamescope-session-plus.desktop" \
+		"${pkgdir}/usr/share/wayland-sessions/gamescope-session-plus-tuned.desktop"
+}

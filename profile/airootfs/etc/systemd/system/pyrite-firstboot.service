@@ -1,0 +1,17 @@
+[Unit]
+Description=Pyrite first boot setup
+Documentation=man:pyrite(8)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+After=multi-user.target systemd-logind.service
+ConditionPathExists=!/var/lib/pyrite/firstboot.done
+Wants=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/pyrite-firstboot
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

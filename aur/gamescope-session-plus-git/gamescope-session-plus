@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# Gamescope session launcher with the flags a gaming console needs.
+#
+set -euo pipefail
+
+export XDG_SESSION_TYPE=wayland
+export STEAM_GAME="${STEAM_GAME:-480}"
+
+GAMESCOPE_WIDTH="${GAMESCOPE_WIDTH:-1920}"
+GAMESCOPE_HEIGHT="${GAMESCOPE_HEIGHT:-1080}"
+
+exec gamescope \
+	-e \
+	--rt \
+	--fsync \
+	--expose-ptr \
+	--xwayland-count 2 \
+	-w "${GAMESCOPE_WIDTH}" \
+	-h "${GAMESCOPE_HEIGHT}" \
+	-- "$@"

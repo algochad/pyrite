@@ -1,0 +1,23 @@
+
+Pyrite - a console oriented gaming system built on CachyOS and Arch Linux.
+
+The session starts automatically in the OpenGamepadUI console, running
+inside Gamescope.
+
+  * Steam library, downloads and installs are handled by the Steam
+    extension of OpenGamepadUI. Sign in from the console; no Big Picture
+    Mode is involved.
+  * The Lutris extension brings in the games that are configured in
+    Lutris, including the Epic, GOG and Amazon libraries.
+  * The FlatHub extension adds the Flathub store.
+
+To install the system permanently:
+
+  sudo pyrite-install
+
+To get to the desktop for maintenance, log out at the greeter and
+select "Plasma (Gamescope)".
+
+For Wi-Fi, authenticate with the nmcli or iwctl utility. Ethernet,
+WLAN and WWAN interfaces using DHCP work automatically.
+

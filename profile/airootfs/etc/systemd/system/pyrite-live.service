@@ -1,0 +1,25 @@
+#
+# Pyrite — live environment setup.
+#
+# The releng template runs /root/.automated_script.sh from root's shell
+# login. Pyrite logs in automatically as the unprivileged "gamer"
+# account, so that would never happen; the setup is done by this
+# service instead.
+#
+# It only runs in the live environment.
+#
+[Unit]
+Description=Pyrite live environment setup
+# No ordering against the display manager: multi-user.target starts the
+# display manager itself, and ordering this unit after graphical.target
+# would be an ordering cycle.
+Wants=network-online.target
+ConditionPathExists=/run/archiso/bootmnt
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/root/.automated_script.sh
+
+[Install]
+WantedBy=multi-user.target

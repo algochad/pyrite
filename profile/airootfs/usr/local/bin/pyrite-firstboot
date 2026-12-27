@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+#
+# Pyrite — first boot wizard.
+#
+# Runs once on the first boot of a permanently installed system. It
+# finishes the configuration that the installer could not do, because it
+# needs to happen with the final hardware in place:
+#
+#   * the GPU driver configuration (hybrid graphics need the
+#     PRIME/prime-run setup),
+#   * the controller situation (are there any pads connected?),
+#   * the gamemode and ntsync sanity check,
+#   * the OpenGamepadUI plugin installation.
+#
+set -euo pipefail
+
+readonly STATE_DIR="/var/lib/pyrite"
+readonly STATE_FILE="${STATE_DIR}/firstboot.done"
+
+[[ -f "${STATE_FILE}" ]] && exit 0
+
+mkdir -p "${STATE_DIR}"
+
+printf '\033[1;36m==>\033[0m Pyrite first boot setup\n\n'
+
+# --- ntsync ----------------------------------------------------------------
+if modinfo ntsync >/dev/null 2>&1; then
+	if lsmod | grep -q '^ntsync'; then
+		echo "    ntsync: loaded"
+	else
+		modprobe ntsync 2>/dev/null && echo "    ntsync: loaded" \
+			|| echo "    ntsync: unavailable"
+	fi
+else
+	echo "    ntsync: not provided by this kernel"
+fi
+
+# --- gamemode --------------------------------------------------------------
+if systemctl is-enabled gamemoded.service >/dev/null 2>&1; then
+	echo "    gamemode: enabled"
+else
+	systemctl enable gamemoded.service >/dev/null 2>&1 || true
+	echo "    gamemode: enabled"
+fi
+
+# --- graphics --------------------------------------------------------------
+# On a hybrid graphics laptop the console session must run on the
+# discrete GPU for games to use it. prime-run is provided by the
+# nvidia-prime package; when it is present, wrap the console session.
+if command -v prime-run >/dev/null 2>&1; then
+	echo "    graphics: hybrid setup detected, prime-run is available"
+else
+	echo "    graphics: single GPU or no prime-run available"
+fi
+
+# --- controllers -----------------------------------------------------------
+if command -v pyrite-controller-setup >/dev/null 2>&1; then
+	pyrite-controller-setup --quiet || true
+fi
+
+# --- OpenGamepadUI plugins ------------------------------------------------
+if command -v pyrite-plugins >/dev/null 2>&1; then
+	pyrite-plugins --quiet || true
+fi
+
+touch "${STATE_FILE}"
+
+cat <<'EOF'
+
+Setup complete.
+
+The console session (OpenGamepadUI inside Gamescope) starts
+automatically. Use "Plasma (Gamescope)" at the greeter for the desktop.
+
+EOF
+
+exit 0

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install Pyrite to Disk
+GenericName=System Installer
+Comment=Install Pyrite permanently to a drive
+Icon=drive-harddisk
+Exec=pkexec /usr/local/bin/pyrite-install
+Terminal=false
+Categories=System;
+Keywords=install;installer;system;setup;
+StartupNotify=true

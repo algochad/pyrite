@@ -1,0 +1,35 @@
+#
+# Pyrite — the live setup wizard.
+#
+# The wizard is the first thing that is shown when the live image is
+# booted: it offers to install the system to a drive, or to try it
+# first. It runs on the console, before the display manager is
+# started, so that the choice does not need a graphical session.
+#
+# The service only runs in the live environment; on an installed
+# system the display manager starts the console session directly.
+#
+[Unit]
+Description=Pyrite live setup wizard
+After=systemd-user-sessions.service plymouth-quit-wait.service
+Before=sddm.service
+ConditionPathExists=/run/archiso/bootmnt
+
+[Service]
+# oneshot and not idle: the unit is only finished when the wizard
+# exits, and the ordering below holds the display manager back until
+# then. With Type=idle the display manager would start while the
+# wizard is still waiting, and the greeter would take the console
+# away from it.
+Type=oneshot
+TTYPath=/dev/tty1
+ExecStartPre=-/usr/bin/systemctl stop getty@tty1.service
+ExecStartPre=-/usr/bin/systemctl mask --runtime getty@tty1.service
+Environment=TERM=linux
+ExecStart=/usr/local/bin/pyrite-live-setup
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+
+[Install]
+WantedBy=multi-user.target

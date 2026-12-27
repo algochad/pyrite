@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+#
+# Pyrite — OpenGamepadUI Gamescope session wrapper.
+#
+# Boots OpenGamepadUI inside a Gamescope compositor so that:
+#   * the console UI gets a dedicated, low-latency Wayland surface,
+#   * games launched from the Steam / Lutris / Flathub plugins are
+#     composited by the same gamescope instance and therefore get
+#     focused correctly instead of being drawn behind the launcher,
+#   * SDL / Vulkan games honour STEAM_GAME window routing.
+#
+# Gamescope flags used here and why:
+#   -e                       : run a nested/forced-exclusive session so games
+#                              get a real fullscreen surface.
+#   --xwayland-count 2       : two XWayland screens; gamescope-session-git
+#                              uses the same value and several Proton titles
+#                              behave incorrectly with a single screen.
+#   --rt                     : realtime scheduler hints for the compositor.
+#   -w/-h 1920x1080          : default output resolution; overridden by the
+#                              user's display when the session is started
+#                              from SDDM with a specific resolution.
+#
+set -euo pipefail
+
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP="KDE"
+
+# Gamescope needs the session to be a real Wayland session; when SDDM
+# starts this session there is no compositor running yet, so we let
+# gamescope provide one.
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# Steam/Proton integration -------------------------------------------------
+# STEAM_GAME is consumed by gamescope to decide which window belongs to the
+# foreground game. OpenGamepadUI sets it per launched game; the default
+# below is the Steamworks "Spacewar" client id which Steam itself uses when
+# no specific game is running.
+export STEAM_GAME="${STEAM_GAME:-480}"
+
+# GAMEID is the legacy alias still honoured by some Proton builds.
+export GAMEID="${GAMEID:-480}"
+
+# SDL controller mappings from the community database are provided by
+# SDL_GAMECONTROLLERCONFIG; the udev rules in
+# /etc/udev/rules.d/99-gaming-controllers.rules grant the active seat
+# access to the device nodes.
+export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-x11}"
+export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-}"
+
+# Input handling -----------------------------------------------------------
+# inputplumber provides the OpenGamepadUI input backend (it talks to
+# hidapi/libinput and handles DualSense/8BitDo devices properly).
+export INPUTPLUMBER_PROFILE="${INPUTPLUMBER_PROFILE:-}"
+export ENABLE_INPUTPLUMBER="${ENABLE_INPUTPLUMBER:-1}"
+
+# Performance --------------------------------------------------------------
+# Mangohud and the MAKO frame-generation layer are opt-in
+# per game through their own environment variables; gamescope itself is
+# kept free of overlays so that the composited output stays clean.
+export MANGOHUD="${MANGOHUD:-0}"
+export DISABLE_MAKO="${DISABLE_MAKO:-0}"
+export DISABLE_MAKO_SPATIAL_SCALING="${DISABLE_MAKO_SPATIAL_SCALING:-0}"
+export ENABLE_GAMEMODE="${ENABLE_GAMEMODE:-1}"
+
+# The Vulkan loader must not be forced to a single ICD: gamescope itself
+# needs a working driver, and forcing one would break hybrid graphics
+# laptops (optimus / PRIME).
+export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-}"
+
+# Gamescope command line ----------------------------------------------------
+GAMESCOPE_BIN="${GAMESCOPE_BIN:-gamescope}"
+OGUI_BIN="${OGUI_BIN:-/usr/bin/opengamepadui}"
+
+# The OpenGamepadUI extensions (Steam, Lutris, FlatHub) are installed
+# into the user's plugin directory the first time the console starts.
+HELPER_DIR="$(dirname "$(readlink -f "$0")")"
+if [[ -x "${HELPER_DIR}/pyrite-plugins" ]]; then
+	"${HELPER_DIR}/pyrite-plugins" --quiet >/dev/null 2>&1 || true
+fi
+
+if [[ ! -x "${GAMESCOPE_BIN}" ]]; then
+	echo "Pyrite: gamescope is not installed, falling back to a plain Wayland session." >&2
+	exec "${OGUI_BIN}" "$@"
+fi
+
+if [[ ! -x "${OGUI_BIN}" ]]; then
+	echo "Pyrite: ${OGUI_BIN} is not installed." >&2
+	exit 1
+fi
+
+# Resolution can be overridden through the session launcher.
+GAMESCOPE_WIDTH="${GAMESCOPE_WIDTH:-1920}"
+GAMESCOPE_HEIGHT="${GAMESCOPE_HEIGHT:-1080}"
+
+# If gamescope is already running (e.g. the user started the console from
+# inside an existing gamescope session) reuse it instead of nesting.
+if pgrep -x gamescope >/dev/null 2>&1; then
+	exec "${OGUI_BIN}" "$@"
+fi
+
+# Gamescope needs a Vulkan device that it can drive and present with.
+# A software rasteriser is not enough: gamescope refuses to start
+# without a display engine, which no software driver has. The session
+# then ends with a message instead of a silent black screen.
+# The exit status of gamescope is inspected, so the shell must not
+# stop at a non-zero status.
+set +e
+"${GAMESCOPE_BIN}" \
+	-e \
+	--rt \
+	--xwayland-count 2 \
+	-w "${GAMESCOPE_WIDTH}" \
+	-h "${GAMESCOPE_HEIGHT}" \
+	-- \
+	"${OGUI_BIN}" "$@"
+status=$?
+set -e
+
+if (( status != 0 )); then
+	{
+		echo "Pyrite: the console session could not be started."
+		echo "Pyrite: gamescope exited with ${status}."
+		echo "Pyrite: the console needs a Vulkan device with a display"
+		echo "Pyrite: engine, which a software renderer does not provide."
+		echo "Pyrite: log in on the text console to install the system."
+	} >&2
+fi
+
+exit ${status}

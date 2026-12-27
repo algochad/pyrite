@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+#
+# Pyrite — switch between the baseline and the x86-64-v3 packages.
+#
+# The CachyOS v3 repositories carry packages compiled for the
+# x86-64-v3 micro-architecture (AVX2 and friends). They are noticeably
+# faster, but they do not run on CPUs older than roughly 2013.
+#
+# This helper rewrites the repository order in /etc/pacman.conf so that
+# the v3 packages are preferred, or so that the baseline packages are
+# used again, and then re-synchronises the package databases.
+#
+set -euo pipefail
+
+PACMAN_CONF="/etc/pacman.conf"
+
+usage() {
+	cat <<'EOF'
+Usage: pyrite-v3 [enable|disable|status]
+
+  enable    prefer the x86-64-v3 optimised packages (requires AVX2)
+  disable   prefer the baseline x86_64 packages (works on any CPU)
+  status    show which variant is currently preferred
+EOF
+}
+
+[[ $EUID -eq 0 ]] || { echo "Must be run as root." >&2; exit 1; }
+
+have_avx2() {
+	grep -qw avx2 /proc/cpuinfo 2>/dev/null
+}
+
+current_mode() {
+	# The v3 repositories are listed first when they are preferred.
+	if grep -qE '^\[cachyos-v3\]' "${PACMAN_CONF}"; then
+		local v3_line core_line
+		v3_line=$(grep -nE '^\[cachyos-v3\]' "${PACMAN_CONF}" | cut -d: -f1)
+		core_line=$(grep -nE '^\[core\]' "${PACMAN_CONF}" | cut -d: -f1)
+		if [[ -n "${v3_line}" && -n "${core_line}" ]] && (( v3_line < core_line )); then
+			echo "v3"
+			return
+		fi
+	fi
+	echo "baseline"
+}
+
+case "${1:-status}" in
+	enable)
+		if ! have_avx2; then
+			echo "This CPU does not support AVX2, which x86-64-v3 requires." >&2
+			echo "Use 'pyrite-v3 disable' instead." >&2
+			exit 1
+		fi
+		# Put the v3 repositories before the baseline ones.
+		python3 - "${PACMAN_CONF}" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+
+blocks = re.split(r"(?m)^(?=\[)", text)
+header = blocks[0]
+sections = {}
+order = []
+
+for block in blocks[1:]:
+    name = re.match(r"\[([^\]]+)\]", block)
+    if not name:
+        continue
+    name = name.group(1)
+    sections[name] = block
+    order.append(name)
+
+v3 = [n for n in order if n.startswith("cachyos") and "v3" in n]
+base = [n for n in order if n.startswith("cachyos") and "v3" not in n]
+others = [n for n in order if n not in v3 and n not in base]
+
+# Baseline repositories first, then the v3 ones, so that the v3
+# packages win for everything they provide.
+new_order = [n for n in order if n in others and n not in ("core", "extra", "multilib")]
+new_order = ["core", "extra", "multilib"] + v3 + base
+
+out = header
+for name in new_order:
+    if name in sections:
+        out += sections[name]
+
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(out)
+PY
+		echo "x86-64-v3 packages are now preferred."
+		echo "Run 'pacman -Syu' to switch the installed packages over."
+		;;
+	disable)
+		python3 - "${PACMAN_CONF}" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+
+blocks = re.split(r"(?m)^(?=\[)", text)
+header = blocks[0]
+sections = {}
+order = []
+
+for block in blocks[1:]:
+    name = re.match(r"\[([^\]]+)\]", block)
+    if not name:
+        continue
+    name = name.group(1)
+    sections[name] = block
+    order.append(name)
+
+v3 = [n for n in order if n.startswith("cachyos") and "v3" in n]
+base = [n for n in order if n.startswith("cachyos") and "v3" not in n]
+others = [n for n in order if n not in v3 and n not in base]
+
+new_order = ["core", "extra", "multilib"] + base + v3 + [n for n in others if n not in ("core", "extra", "multilib")]
+
+out = header
+for name in new_order:
+    if name in sections:
+        out += sections[name]
+
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(out)
+PY
+		echo "baseline x86_64 packages are now preferred."
+		echo "Run 'pacman -Syu' to switch the installed packages over."
+		;;
+	status)
+		mode="$(current_mode)"
+		echo "preferred variant: ${mode}"
+		if have_avx2; then
+			echo "this CPU supports AVX2"
+		else
+			echo "this CPU does not support AVX2"
+		fi
+		;;
+	*)
+		usage
+		exit 1
+		;;
+esac

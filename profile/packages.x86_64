@@ -1,0 +1,326 @@
+# Pyrite — package list for the live ISO and the installed system.
+#
+# Every name below was verified against the repositories configured in
+# pacman.conf (core / extra / multilib / cachyos / cachyos-v3 /
+# cachyos-core-v3 / cachyos-extra-v3) or against the AUR.
+#
+# Packages marked LOCAL come from the local offline repository that
+# build-setup.sh builds from the PKGBUILDs in aur/:
+#
+#   opengamepadui-bin            LOCAL  OpenGamepadUI release tarball
+#   opengamepadui-steam          LOCAL  Steam extension for OpenGamepadUI
+#   opengamepadui-lutris         LOCAL  Lutris extension for OpenGamepadUI
+#   opengamepadui-flathub        LOCAL  FlatHub extension for OpenGamepadUI
+#   proton-ge-custom-bin         LOCAL  Proton-GE release tarball
+#   mako-render                  LOCAL  MAKO frame generation and scaling
+#   dxvk-bin                     LOCAL  Direct3D 9/10/11 to Vulkan
+#   vkd3d-proton-bin             LOCAL  Direct3D 12 to Vulkan
+#   heroic-games-launcher-bin     LOCAL  Heroic release package
+#   umu-launcher-git             LOCAL  git build of the Proton launcher
+#   steamcmd                     LOCAL  Steam command line client
+#   gamescope-session-plus-git   LOCAL  enhanced Gamescope launcher
+#
+# The OpenGamepadUI extensions are the native extensions from the
+# official plugin registry; they give the console the Steam library, the
+# Lutris library and the FlatHub store without Big Picture Mode.
+
+# --- Base system ----------------------------------------------------------
+base
+base-devel
+linux-cachyos
+linux-cachyos-headers
+linux-cachyos-bore
+linux-cachyos-bore-headers
+linux-firmware
+mkinitcpio
+mkinitcpio-archiso
+intel-ucode
+amd-ucode
+sudo
+nano
+vim
+git
+curl
+wget
+rsync
+which
+man-db
+man-pages
+lsof
+pciutils
+usbutils
+dmidecode
+lshw
+cpupower
+stress-ng
+smartmontools
+nvme-cli
+hdparm
+jq
+yq
+bat
+ripgrep
+fd
+fzf
+tmux
+zsh
+zoxide
+starship
+tree
+unzip
+7zip
+aria2
+yt-dlp
+python
+python-pygame
+perl
+perl-libwww
+perl-json
+gzip
+bzip2
+xz
+zstd
+lz4
+squashfs-tools
+cdrtools
+libisoburn
+dosfstools
+ntfs-3g
+exfatprogs
+gptfdisk
+parted
+e2fsprogs
+btrfs-progs
+lvm2
+cryptsetup
+mdadm
+pv
+fuse2fs
+mtools
+efibootmgr
+grub
+grub-btrfs
+syslinux
+sdparm
+iwd
+wpa_supplicant
+networkmanager
+bluez
+bluez-utils
+openssh
+systemd-sysvcompat
+dbus-broker
+cmake
+ninja
+pkgconf
+fakeroot
+python-pip
+python-wheel
+dotnet-sdk-8.0
+dotnet-runtime-8.0
+dotnet-targeting-pack-8.0
+aspnet-runtime
+
+# --- Display server / session management ----------------------------------
+wayland
+xorg-server
+xorg-xwayland
+xorg-fonts-misc
+xorg-xkill
+xorg-xrandr
+xorg-xsetroot
+xorg-xmodmap
+xorg-xinput
+xkeyboard-config
+xdg-utils
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-kde
+xdg-desktop-portal-hyprland
+appmenu-gtk-module
+qt6-wayland
+wayland-utils
+wl-clipboard
+wlr-randr
+wtype
+xdotool
+libwacom
+ttf-dejavu
+ttf-liberation
+noto-fonts
+noto-fonts-emoji
+noto-fonts-cjk
+fontconfig
+
+# --- KDE Plasma (SteamOS-like desktop, maintenance) ----------------------
+plasma-meta
+plasma-workspace
+plasma-nano
+plasma-desktop
+plasma-systemmonitor
+kwin
+kwayland
+kdeclarative
+kirigami
+kirigami-addons
+kcmutils
+kconfig
+kcoreaddons
+kiconthemes
+kimageformats
+kitemmodels
+kjobwidgets
+knewstuff
+knotifications
+kpackage
+kquickcharts
+ktextwidgets
+kunitconversion
+kwidgetsaddons
+kwindowsystem
+kxmlgui
+kdeplasma-addons
+kio-extras
+kate
+konsole
+dolphin
+ark
+spectacle
+gwenview
+okular
+kcalc
+krename
+plasma-vault
+kscreenlocker
+powerdevil
+plasma-pa
+polkit-kde-agent
+kwallet
+kwallet-pam
+kcrash
+xdg-user-dirs
+qt5ct
+qt6ct
+kde-games-meta
+
+# --- Hyprland (lightweight alternative session) ---------------------------
+hyprland
+hyprland-qt-support
+hyprlock
+hyprpaper
+hyprland-protocols
+hyprlang
+
+# --- SDDM (display manager) -----------------------------------------------
+sddm
+sddm-kcm
+cachyos-themes-sddm
+
+# --- Audio / video --------------------------------------------------------
+pipewire
+pipewire-pulse
+pipewire-jack
+pipewire-alsa
+wireplumber
+libpulse
+tesseract-data-eng
+pyside6
+tevent
+alsa-utils
+alsa-topology-conf
+sof-firmware
+pavucontrol
+gst-plugin-pipewire
+gst-plugins-good
+gst-plugins-base
+gst-plugins-bad
+gst-libav
+x264
+ffmpeg
+ffmpeg4.4
+libva-utils
+intel-media-driver
+v4l2loopback-utils
+obs-studio
+mpv
+
+# --- Graphics / Vulkan / Mesa ---------------------------------------------
+mesa
+lib32-mesa
+mesa-utils
+mesa-demos
+vulkan-radeon
+lib32-vulkan-radeon
+# The Intel driver, for the integrated GPU of a hybrid graphics laptop.
+vulkan-intel
+lib32-vulkan-intel
+# The software rasteriser (lavapipe). Without it there is no Vulkan
+# device at all on a machine without a usable driver, and the console
+# session cannot start.
+vulkan-swrast
+lib32-vulkan-swrast
+vulkan-icd-loader
+vulkan-tools
+vulkan-headers
+glmark2
+vkmark
+switcheroo-control
+nvidia-utils
+lib32-nvidia-utils
+
+# --- Gamescope + OpenGamepadUI console session ----------------------------
+gamescope
+gamescope-session-git
+gamescope-session-plus-git
+opengamepadui-bin
+opengamepadui-steam
+opengamepadui-lutris
+opengamepadui-flathub
+inputplumber
+evtest
+hid-tools
+joyutils
+sdl2-compat
+steam-devices
+
+# --- Steam + library / downloads ------------------------------------------
+steam
+steamcmd
+umu-launcher
+
+# --- Wine / Proton / compatibility layers ---------------------------------
+wine-staging
+wine-mono
+wine-gecko
+dxvk-bin
+vkd3d-proton-bin
+proton-ge-custom-bin
+mako-render
+gamemode
+lib32-gamemode
+mangohud
+lib32-mangohud
+
+# --- Process priorities and power management --------------------------------
+# ananicy-cpp keeps the audio and the input threads of a game ahead of
+# the background work; auto-epp moves the AMD processor between the
+# performance and the efficiency profile on its own.
+ananicy-cpp
+ananicy-rules-git
+auto-epp
+lutris
+heroic-games-launcher-bin
+discord
+foot
+
+# --- Flatpak / Flathub ----------------------------------------------------
+flatpak
+flatpak-xdg-utils
+
+# --- Installers / system utilities ----------------------------------------
+archinstall
+cachyos-calamares
+dialog
+ncurses
+zenity
+kdialog

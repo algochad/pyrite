@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OpenGamepadUI Extensions
+GenericName=Extension Manager
+Comment=Install the Steam, Lutris and Flathub extensions for OpenGamepadUI
+Icon=applications-games
+Exec=/usr/local/bin/pyrite-plugins
+Terminal=true
+Categories=Settings;Game;
+Keywords=opengamepadui;plugin;extension;steam;lutris;flathub;

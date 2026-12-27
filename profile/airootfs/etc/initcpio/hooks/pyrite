@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#
+# Pyrite - find the live medium.
+#
+# The archiso hook looks for the medium by the label of the file
+# system, using /dev/disk/by-label/<label>. That symlink is created by
+# udev, and it is only there once udev has seen the medium and has
+# read its label.
+#
+# A medium that is presented as a loop device - which is how a booted
+# ISO file is often made available - is not always indexed by udev at
+# the time the archiso hook looks for it. When that happens the boot
+# ends in the emergency shell of the initramfs.
+#
+# This hook runs before the archiso hook. It looks for the root file
+# system on every block device of the machine, loop devices included,
+# and points the label of the medium at the device it found, so that
+# the archiso hook finds it whatever the medium looks like.
+#
+
+run_hook() {
+    local basedir arch label device search_dir
+
+    basedir="$(getarg 'archisobasedir' 'arch')"
+    arch="$(getarg 'arch' "$(uname -m)")"
+    label="$(getarg 'archisolabel')"
+
+    # Nothing to do without a label, and nothing to do when udev has
+    # already indexed the medium.
+    [[ -n "${label}" ]] || return 0
+    [[ -b "/dev/disk/by-label/${label}" ]] && return 0
+
+    search_dir="/run/pyrite/medium"
+    mkdir -p "${search_dir}" 2>/dev/null
+
+    for device in /dev/loop[0-9]* /dev/ram[0-9]* /dev/sr[0-9]* /dev/sd[a-z]* \
+                   /dev/nvme[0-9]*n[0-9]* /dev/vd[a-z]* /dev/mmcblk[0-9]*; do
+        [[ -b "${device}" ]] || continue
+
+        umount "${search_dir}" 2>/dev/null
+        if mount -o 'x-initrd.mount' -r "${device}" "${search_dir}" 2>/dev/null; then
+            if [[ -e "${search_dir}/${basedir}/${arch}/airootfs.sfs" ]] ||
+               [[ -e "${search_dir}/${basedir}/${arch}/airootfs.erofs" ]]; then
+                umount "${search_dir}" 2>/dev/null
+                mkdir -p /dev/disk/by-label
+                ln -sf "${device}" "/dev/disk/by-label/${label}"
+                msg ":: Found the live medium on '${device}'"
+                return 0
+            fi
+        fi
+    done
+
+    umount "${search_dir}" 2>/dev/null
+    rmdir "${search_dir}" 2>/dev/null
+
+    return 0
+}

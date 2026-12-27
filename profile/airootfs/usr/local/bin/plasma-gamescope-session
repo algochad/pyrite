@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+#
+# Pyrite — KDE Plasma running inside Gamescope.
+#
+# This mirrors how SteamOS presents its desktop: the compositor is
+# Gamescope (so games get proper fullscreen handling and are focused
+# above the shell), and Plasma is the client running inside it.
+#
+# It is the "desktop mode" counterpart of the OpenGamepadUI console
+# session: the console is for launching games, this is for maintenance,
+# installation and configuring the system.
+#
+set -euo pipefail
+
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP="KDE"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# Steam/Proton integration: gamescope focuses the window whose
+# SteamAppId matches STEAM_GAME. When Plasma starts the shell we still
+# want the Steam client (if running) to be focusable, so the default
+# "Spacewar" id is used, exactly like SteamOS does.
+export STEAM_GAME="${STEAM_GAME:-480}"
+export GAMEID="${GAMEID:-480}"
+
+# Plasma's own gamescope integration expects these to be unset so that
+# it can set them per launched application.
+unset STEAM_COMPAT_CLIENT_INSTALL_PATH
+
+export MANGOHUD="${MANGOHUD:-0}"
+export DISABLE_MAKO="${DISABLE_MAKO:-0}"
+export DISABLE_MAKO_SPATIAL_SCALING="${DISABLE_MAKO_SPATIAL_SCALING:-0}"
+export ENABLE_GAMEMODE="${ENABLE_GAMEMODE:-1}"
+
+GAMESCOPE_BIN="${GAMESCOPE_BIN:-gamescope}"
+GAMESCOPE_WIDTH="${GAMESCOPE_WIDTH:-1920}"
+GAMESCOPE_HEIGHT="${GAMESCOPE_HEIGHT:-1080}"
+
+# plasma-wayland is the session binary; it is started by the display
+# manager through the "plasmawayland" helper.
+PLASMA_BIN="${PLASMA_BIN:-/usr/bin/plasmawayland}"
+
+if [[ ! -x "${GAMESCOPE_BIN}" ]] || [[ ! -x "${PLASMA_BIN}" ]]; then
+	echo "Pyrite: gamescope or plasmawayland missing, starting Plasma directly." >&2
+	exec "${PLASMA_BIN}" "$@"
+fi
+
+if pgrep -x gamescope >/dev/null 2>&1; then
+	exec "${PLASMA_BIN}" "$@"
+fi
+
+exec "${GAMESCOPE_BIN}" \
+	-e \
+	--rt \
+	--xwayland-count 2 \
+	-w "${GAMESCOPE_WIDTH}" \
+	-h "${GAMESCOPE_HEIGHT}" \
+	-- \
+	"${PLASMA_BIN}" "$@"

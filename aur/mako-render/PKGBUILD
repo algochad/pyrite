@@ -1,0 +1,60 @@
+# Maintainer: Pyrite Project
+#
+# MAKO is a free (GPL-3.0) frame generation and spatial scaling layer
+# for Vulkan games. It replaces the Lossless Scaling layer, which needs
+# a paid licence, and it also ships the frame generation model, the
+# scaling shaders and a configuration interface.
+#
+# The upstream project publishes a ready made Arch package, which is
+# repacked here so that it can be signed together with the other
+# packages of the offline repository.
+
+pkgbase=mako-render
+pkgname=('mako-render')
+pkgver=5.9.0
+pkgrel=1
+pkgdesc="Vulkan frame generation and spatial scaling for Linux games, with the frame generation model included"
+url="https://github.com/eugeniosegala/MAKO"
+license=('GPL-3.0-or-later')
+arch=('x86_64')
+provides=("mako-renderer=$pkgver")
+conflicts=("mako-renderer")
+options=(!strip)
+
+_upstream="https://github.com/eugeniosegala/MAKO/releases/download/render-v${pkgver}"
+
+source=("mako-renderer-bin-${pkgver}-1-x86_64.pkg.tar.zst::${_upstream}/mako-renderer-bin-${pkgver}-1-x86_64.pkg.tar.zst")
+sha256sums=('69ca7532cfc08ffe181a0310ae324d7cbf292c92529749cc525f8284aa7f3d59')
+
+package_mako-render() {
+	depends=(
+		'glibc'
+		'gcc-libs'
+		'qt6-base'
+		'qt6-declarative'
+		'libglvnd'
+		'libx11'
+		'hicolor-icon-theme'
+		'vulkan-icd-loader'
+		'lib32-glibc'
+		'lib32-gcc-libs'
+		'lib32-vulkan-icd-loader'
+		'lib32-libx11'
+	)
+	optdepends=('qt6-wayland: native configuration interface under Wayland sessions')
+	optdepends=('vkd3d: the LS1 scaling and the DirectX frame generation models need libvkd3d-shader.so.1')
+
+	# Unpack the upstream package and keep everything but its metadata.
+	mkdir -p "${pkgdir}"
+	bsdtar -x -f "${srcdir}/mako-renderer-bin-${pkgver}-1-x86_64.pkg.tar.zst" \
+		--exclude='.PKGINFO' \
+		--exclude='.BUILDINFO' \
+		--exclude='.MTREE' \
+		--exclude='.INSTALL' \
+		-C "${pkgdir}"
+
+	# The upstream documentation and the licence of the frame
+	# generation model are kept, the rest of the documentation is not.
+	rm -rf "${pkgdir}"/usr/share/doc/mako-renderer-bin/ASSET_PROVENANCE.md
+	rm -rf "${pkgdir}"/usr/share/doc/mako-renderer-bin/MAKO-Renderer-install-manifest.txt
+}

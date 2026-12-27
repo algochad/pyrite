@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Default Session
+GenericName=Session Settings
+Comment=Choose whether the console or the desktop starts automatically
+Icon=preferences-desktop-session
+Exec=pkexec /usr/local/bin/pyrite-session-switch
+Terminal=true
+Categories=Settings;DesktopSettings;
+Keywords=session;console;desktop;login;

@@ -1,0 +1,32 @@
+# Maintainer: Pyrite Project
+#
+# The OpenGamepadUI native extensions are published as prebuilt plugin
+# archives by the official plugin registry
+# (https://github.com/ShadowBlip/OpenGamepadUI-plugins). They are not
+# packaged in the AUR, so this package ships them from the upstream
+# release, verified against the checksum published in the registry.
+#
+pkgname=opengamepadui-steam
+pkgver=v2.0.0
+pkgrel=1
+pkgdesc="Steam library extension for OpenGamepadUI"
+arch=('x86_64')
+url="https://github.com/ShadowBlip/OpenGamepadUI-steam"
+license=('GPL')
+depends=('opengamepadui-bin')
+provides=('opengamepadui-steam')
+source=("steam.zip::https://github.com/ShadowBlip/OpenGamepadUI-steam/releases/download/v2.0.0/steam.zip")
+sha256sums=('c51cab56449fdca2a393e6cb7c5d969a54b8a8005baec8f621e10cd653e5ebc4')
+
+package() {
+	install -Dm644 "${srcdir}/steam.zip" \
+		"${pkgdir}/usr/local/share/pyrite/plugins/steam.zip"
+
+	install -Dm644 "${pkgdir}/usr/local/share/pyrite/plugins/steam.zip" \
+		"${pkgdir}/usr/share/opengamepadui/plugins/steam.zip"
+}
+
+post_install() {
+	echo "The Steam extension for OpenGamepadUI has been installed."
+	echo "Run 'pyrite-plugins' to activate it for your user."
+}

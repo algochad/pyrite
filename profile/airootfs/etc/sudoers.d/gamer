@@ -1,0 +1,12 @@
+# Pyrite — passwordless sudo for the "gamer" account.
+#
+# The live ISO user needs full administrative rights without a password
+# so that the installer and the maintenance desktop can do their job.
+# On a permanent installation this file is replaced by the installer,
+# which creates a password protected sudoers entry for the chosen user.
+#
+# Requires the sudo package's "@includedir /etc/sudoers.d" directive,
+# which ships in the default sudoers file.
+
+gamer ALL=(ALL:ALL) NOPASSWD: ALL
+Defaults:gamer !requiretty

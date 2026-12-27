@@ -1,0 +1,25 @@
+# Pyrite — gamemode permissions.
+#
+# gamemode is a daemon that renices a process and switches the CPU
+# governor / I/O priority while a game runs. The client library talks to
+# the daemon over the system D-Bus, which means the calling user must be
+# allowed to reach the gamemoded service.
+#
+# The `gamemode` group grants membership in the gamemode client policy:
+# members of the group may request the CPU governor and I/O priority
+# changes for their own processes.
+#
+# The "input" group is required to read controller event nodes, and the
+# "video" group is required for access to the DRM render nodes, both of
+# which the Steam client needs.
+
+# DRM render nodes: group "video" gets access. The renderD* nodes are
+# what Mesa and the Vulkan driver open.
+KERNEL=="renderD*", SUBSYSTEM=="drm", MODE="0660", GROUP="video", TAG+="uaccess", TAG+="seat"
+
+# Primary GPU control nodes (needed for clock/performance control on
+# NVIDIA and for amdgpu's power play hints).
+KERNEL=="card[0-9]*", SUBSYSTEM=="drm", MODE="0660", GROUP="video", TAG+="uaccess", TAG+="seat"
+
+# Framebuffer console, for the seat manager.
+KERNEL=="fb[0-9]*", SUBSYSTEM=="graphics", MODE="0660", GROUP="video", TAG+="uaccess", TAG+="seat"
